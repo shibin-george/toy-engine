@@ -6,7 +6,8 @@ namespace LiveEngine;
 public sealed class SimulatedCrashException() : Exception("Simulated crash.");
 
 /// <summary>
-/// Runs an instance one step at a time and saves it after every step. If the process dies,
+/// Runs an instance one step at a time and saves it at the checkpoints that
+/// <see cref="CheckpointPolicy"/> picks. If the process dies,
 /// <see cref="ResumeAsync"/> continues from the last saved state.
 ///
 /// The promise to process authors: a step that finished and was saved never runs again. Only the
@@ -15,7 +16,8 @@ public sealed class SimulatedCrashException() : Exception("Simulated crash.");
 public sealed class Engine(
     IReadOnlyDictionary<string, ProcessDefinition> definitions,
     InstanceStore store,
-    IEnumerable<IStep> steps
+    IEnumerable<IStep> steps,
+    CheckpointPolicy checkpoints
 )
 {
     private readonly Dictionary<NodeKind, IStep> _steps = steps.ToDictionary(s => s.Kind);
@@ -51,6 +53,11 @@ public sealed class Engine(
             }
 
             state.Status = "Running";
+            if (checkpoints.SaveBefore(node))
+            {
+                Save(state);
+            }
+
             try
             {
                 await _steps[node.Kind].ExecuteAsync(new StepContext(definition, state, frame, node));
@@ -60,7 +67,7 @@ public sealed class Engine(
                 // The instance stays on this step. An operator decides whether to resume it.
                 state.Status = "Faulted";
                 state.Variables["error"] = e.Message;
-                store.Save(state);
+                Save(state);
                 return state;
             }
 
@@ -69,9 +76,18 @@ public sealed class Engine(
                 state.Status = "Completed";
             }
 
-            store.Save(state);
+            if (checkpoints.SaveAfter(state))
+            {
+                Save(state);
+            }
         }
 
         return state;
+    }
+
+    private void Save(InstanceState state)
+    {
+        store.Save(state);
+        checkpoints.Saved();
     }
 }
