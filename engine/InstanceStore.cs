@@ -22,5 +22,8 @@ public sealed class InstanceStore(string directory)
         JsonSerializer.Deserialize<InstanceState>(File.ReadAllText(PathOf(instanceId)))
         ?? throw new InvalidDataException($"Instance '{instanceId}' is corrupt.");
 
+    public IEnumerable<InstanceState> LoadAll() =>
+        Directory.GetFiles(directory, "*.json").Select(Path.GetFileNameWithoutExtension).Order().Select(id => Load(id ?? ""));
+
     private string PathOf(string instanceId) => Path.Combine(directory, instanceId + ".json");
 }

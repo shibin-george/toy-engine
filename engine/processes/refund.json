@@ -1,0 +1,67 @@
+{
+  "name": "refund",
+  "nodes": [
+    { "id": "start", "kind": "start", "next": "check_policy" },
+    {
+      "id": "check_policy",
+      "kind": "task",
+      "handler": "policy.check",
+      "input": "${days}",
+      "output": "decision",
+      "idempotent": true,
+      "next": "approved"
+    },
+    {
+      "id": "approved",
+      "kind": "gateway",
+      "flows": [
+        { "when": "decision == approve && days <= 30", "to": "each_item" },
+        { "to": "send_rejection" }
+      ]
+    },
+    {
+      "id": "each_item",
+      "kind": "forEach",
+      "collection": "items",
+      "item": "item",
+      "next": "pay_refund",
+      "body": [
+        { "id": "item_start", "kind": "start", "next": "restock_item" },
+        {
+          "id": "restock_item",
+          "kind": "task",
+          "handler": "stock.return",
+          "input": "${item}",
+          "next": "item_end"
+        },
+        { "id": "item_end", "kind": "end" }
+      ]
+    },
+    {
+      "id": "pay_refund",
+      "kind": "task",
+      "handler": "payments.refund",
+      "input": "${order}",
+      "output": "payment",
+      "idempotent": false,
+      "next": "notify_customer"
+    },
+    {
+      "id": "notify_customer",
+      "kind": "task",
+      "handler": "email.send",
+      "input": "Your refund for order ${order} is paid.",
+      "idempotent": true,
+      "next": "end"
+    },
+    {
+      "id": "send_rejection",
+      "kind": "task",
+      "handler": "email.send",
+      "input": "Order ${order} is outside the 30-day refund window.",
+      "idempotent": true,
+      "next": "end"
+    },
+    { "id": "end", "kind": "end" }
+  ]
+}

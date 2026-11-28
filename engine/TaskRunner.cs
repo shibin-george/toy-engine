@@ -4,32 +4,29 @@ public sealed record TaskContext(string InstanceId, string NodeId, string Input)
 
 public delegate Task<string> TaskHandler(TaskContext context);
 
-public sealed class TaskRunner(IReadOnlyDictionary<string, TaskHandler> handlers)
+/// <summary>Finds the handler of a task and runs it under the retry policy.</summary>
+public sealed class TaskRunner(RetryPolicy retries)
 {
-    private const int MaxAttempts = 3;
+    private readonly Dictionary<string, TaskHandler> _handlers = [];
 
-    public async Task<string> RunAsync(Node node, InstanceState state)
+    public void Register(string name, TaskHandler handler) => _handlers[name] = handler;
+
+    public async Task<string> RunAsync(Node node, TaskContext context)
     {
-        if (node.Handler is null || !handlers.TryGetValue(node.Handler, out var handler))
+        if (!_handlers.TryGetValue(node.Handler ?? "", out var handler))
         {
-            throw new InvalidOperationException($"Task '{node.Id}' has no registered handler.");
+            throw new InvalidOperationException($"No handler '{node.Handler}' is registered for '{node.Id}'.");
         }
 
-        var input = node.Input is null ? "" : state.Variables.GetValueOrDefault(node.Input, "");
-        var context = new TaskContext(state.Id, node.Id, input);
-
-        // A timeout does not tell us whether the handler did its work before it failed, so only a
-        // handler that is declared idempotent gets another attempt.
-        var attempts = node.Idempotent ? MaxAttempts : 1;
         for (var attempt = 1; ; attempt++)
         {
             try
             {
                 return await handler(context);
             }
-            catch (TimeoutException) when (attempt < attempts)
+            catch (Exception error) when (retries.ShouldRetry(node, error, attempt))
             {
-                await Task.Delay(TimeSpan.FromMilliseconds(50 * attempt));
+                await Task.Delay(retries.DelayAfter(attempt));
             }
         }
     }

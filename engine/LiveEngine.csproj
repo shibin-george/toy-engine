@@ -8,4 +8,8 @@
     <RootNamespace>LiveEngine</RootNamespace>
   </PropertyGroup>
 
+  <ItemGroup>
+    <None Update="processes/*.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
 </Project>
