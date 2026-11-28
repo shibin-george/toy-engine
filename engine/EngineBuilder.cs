@@ -10,6 +10,6 @@ public static class EngineBuilder
     {
         var definitions = ProcessLoader.LoadAll(Path.Combine(AppContext.BaseDirectory, "processes"));
         IStep[] steps = [new StartStep(), new TaskStep(tasks), new GatewayStep(), new ForEachStep(), new EndStep()];
-        return new Engine(definitions, store, steps) { CrashBefore = crashBefore };
+        return new Engine(definitions, store, steps, new CheckpointPolicy()) { CrashBefore = crashBefore };
     }
 }

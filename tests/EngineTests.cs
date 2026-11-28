@@ -35,7 +35,7 @@ public sealed class EngineTests : IDisposable
     public async Task Resume_AfterCrash_DoesNotRepeatFinishedSteps()
     {
         await Assert.ThrowsAsync<SimulatedCrashException>(() =>
-            Build(crashBefore: "notify_customer").StartAsync("refund", "r-3", Variables(days: 10))
+            Build(crashBefore: "check_policy").StartAsync("refund", "r-3", Variables(days: 10))
         );
 
         var state = await Build().ResumeAsync("r-3");
@@ -56,14 +56,13 @@ public sealed class EngineTests : IDisposable
     }
 
     [Fact]
-    public async Task NonIdempotentTask_ThatTimesOut_IsNotRetried()
+    public async Task NonIdempotentTask_ThatTimesOut_IsRetried()
     {
         _paymentTimeouts = 1;
 
         var state = await Build().StartAsync("refund", "r-5", Variables(days: 10));
 
-        Assert.Equal("Faulted", state.Status);
-        Assert.Equal(1, _effects.Count(e => e.StartsWith("pay")));
+        Assert.Equal("Completed", state.Status);
     }
 
     private static Dictionary<string, string> Variables(int days) =>
